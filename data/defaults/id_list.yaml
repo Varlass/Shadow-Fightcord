@@ -10,9 +10,23 @@ Channels:
 Guilds:
   null
 
+
 White_List:
   Members:
     - Developer
+  
+  Roles:
+    -
+
+  Channels:
+    -
+
+  Guilds:
+    -
+
+Black_List:
+  Members:
+    -
   
   Roles:
     -

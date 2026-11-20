@@ -1,12 +1,15 @@
 from discord.ext.commands import Context, Bot, Command
-from discord import Interaction, Member, User, Client, Guild, Message, InteractionResponse, Webhook, Locale, Permissions
-from discord.abc import Messageable
+from discord import (Interaction, Member, User, Client, Guild, Message, InteractionResponse, Webhook, Locale, Permissions,
+                     TextChannel, VoiceChannel, CategoryChannel, StageChannel, ForumChannel, DMChannel, GroupChannel)
 from functools import wraps
 from typing import Any, TYPE_CHECKING
 from datetime import datetime
 
 
 __all__ = ["unifer", "UniferContext"]
+
+
+Channel = TextChannel|VoiceChannel|CategoryChannel|StageChannel|ForumChannel|DMChannel|GroupChannel
 
 
 class UniferMeta(type):
@@ -19,7 +22,7 @@ class UniferContext(metaclass = UniferMeta):
     """
 
     if TYPE_CHECKING:
-        channel: Messageable|None
+        channel: Channel|None
         guild: Guild|None
         message: Message|None
         command: Command[Any, Any, Any]
@@ -73,13 +76,13 @@ class UniferContext(metaclass = UniferMeta):
 
 def unifer(func):
     @wraps(func)
-    async def wrapper(*args, **kwargs):
+    def wrapper(*args, **kwargs):
         found: bool = False
         new_args: list[Any] = list(args)
 
         for index, arg in enumerate(new_args):
             if found == False and isinstance(arg, (Context, Interaction)):
-                arg[index] = UniferContext(arg)
+                new_args[index] = UniferContext(arg)
                 found = True
                 break
 

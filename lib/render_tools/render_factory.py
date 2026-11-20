@@ -4,6 +4,12 @@ from discord import Interaction, File, ButtonStyle, Embed as E, ChannelType
 from discord.ui import View as V, Button as B, Modal as M, Select as S, ChannelSelect, TextInput
 
 
+__all__ = ["render", "Message",
+           "Embed", "Author", "Footer", "Field",
+           "View", "Button", "Select", "SelectType",
+           "Modal"]
+
+
 @dataclass
 class Field:
     name: str|None = None
@@ -51,7 +57,6 @@ class Select:
 
 @dataclass
 class View:
-    data: Any|None = None
     timeout: int|None = None
     buttons: list[Button] = field(default_factory = list)
     selects: list[Select] = field(default_factory = list)
@@ -77,15 +82,16 @@ def render(message_schema: Message) -> dict:
         result["embeds"] = [_embed_factory(embed) for embed in message.embeds]
 
     if message.view:
-        result["view"] = _ViewFactory(message.view)
+        result["view"] = _ViewFactory(message.view, message.data)
 
     if message.files:
         result["files"] = message.files
 
     return result
 
+
 _IGNORE = {"callback", "data", "select_type"}
-def _activate(obj, data):
+def _activate(obj, data) -> Message:
     if is_dataclass(obj):
         values = {}
 
@@ -137,14 +143,14 @@ def _embed_factory(embed: Embed) -> E:
 
 
 class _ViewFactory(V):
-    def __init__(self, view: View):
+    def __init__(self, view: View, data: Any):
         super().__init__(timeout = view.timeout)
 
         for button in view.buttons:
-            self.add_item(_ButtonFactory(button, view.data))
+            self.add_item(_ButtonFactory(button, data))
 
         for select in view.selects:
-            self.add_item(select.select_type[0](select, view.data))
+            self.add_item(select.select_type[0](select, data))
 
 class _ButtonFactory(B):
     def __init__(self, button: Button, data: Any):

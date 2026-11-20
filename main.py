@@ -1,75 +1,83 @@
 from discord import Guild, Intents
 from discord.ext.commands import Bot, Context, CommandError, CommandNotFound, CheckFailure, BotMissingPermissions, when_mentioned_or
 from pathlib import Path
-from importlib import import_module
+from collections.abc import Generator
 from dotenv import load_dotenv
-from os import getenv
+from os import getenv, scandir
 load_dotenv()
 
-from data.manager import DIR, DefaultData
-DefaultData(DIR / "default_data").init_files()
-from lib.check import check_list
-from lib.logger import logger
+from data.manager import DataManager
+DataManager.init_structure()
+from lib.check import IdsList
 
-from src.data_manager import DataManager
+from src.info_manager import InfoManager
 
 
 class MyBot(Bot):
+    MY_DIR = Path(__file__).resolve().parent
+    COGS_DIR = MY_DIR / "src" / "cogs"
+
     def __init__(self, *args, **kwargs):
         super().__init__(*args, **kwargs)
-        self.data = DataManager()
+        self.data = InfoManager()
 
     async def on_ready(self):
         for guild in self.guilds:
-            if guild.id in set(check_list["Guilds"].values()):
+            if guild.id in IdsList.guilds:
                 continue
+
             await guild.leave()
 
-
     async def on_guild_join(self, guild: Guild):
-        if guild.id in set(check_list["Guilds"].values()):
+        if guild.id in IdsList.guilds:
             return
+
         await guild.leave()
 
-
     async def on_command_error(self, ctx: Context, error: CommandError):
-        error = getattr(error, "original", error) # If CommandInvokeError.
-
-        if isinstance(error, (CommandNotFound, CheckFailure)):
-            return
+        error = getattr(error, "original", error) # If 'error' is CommandInvokeError.
 
         if isinstance(error, BotMissingPermissions):
             await ctx.reply("У меня недостаточно прав для выполнения команды.", mention_author = False, delete_after = 10)
             return
 
-        await ctx.send(f"Unknown error.\n<@{check_list["Members"]["Developer"]}>")
-        logger(error)
+        if isinstance(error, (CommandNotFound, CheckFailure)):
+            return
+
+        await ctx.send(f"Unknown error.\n<@{IdsList.members.Developer}>")
+        print(error)
 
 
     async def setup_hook(self):
-        root = Path(__file__).resolve().parent
-
-        for file in (root / "src/cogs").rglob("*.py"):
-            if file.name.startswith("_"):
+        for file in get_files(self.COGS_DIR):
+            if file.name.startswith("_") or file.suffix != ".py":
                 continue
 
-            module_name = ".".join(file.relative_to(root).with_suffix("").parts)
+            module_name = ".".join(file.relative_to(self.MY_DIR).with_suffix("").parts)
 
             try:
-                module = import_module(module_name)
-                
-                if hasattr(module, "setup"):
-                    await module.setup(self)
+                await self.load_extension(module_name)
 
             except Exception as error:
-                logger(error)
+                print(f"Failed to load {module_name}: {error}")
+
+def get_files(dirirectory: Path) -> Generator[Path, None, None]:
+    with scandir(dirirectory) as entries:
+        for entry in entries:
+            path = Path(entry.path)
+
+            if entry.is_dir():
+                yield from get_files(path)
+
+            elif entry.is_file():
+                yield path
 
 
 TOKEN = getenv("TOKEN")
 
 prefix = when_mentioned_or("c!", "C!")
 
-intents = Intents().default()
+intents = Intents.default()
 intents.members = True
 intents.messages = True
 intents.message_content = True

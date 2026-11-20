@@ -1,8 +1,6 @@
 from datetime import datetime, timezone
-from beartype import beartype
 
 
-@beartype
 def time(format: str = "datetime"):
     """
     The function accepts the following formats:
@@ -11,6 +9,9 @@ def time(format: str = "datetime"):
     - 'int': return Unix timestamp as int.
     - 'str:{strftime format}': return formatted time as str.
     """
+
+    if not isinstance(format, str):
+        raise TypeError(f"'format' must be a 'str', got {type(format).__name__}")
 
     format_type = format.lower()
 

@@ -1,24 +1,26 @@
-import discord
 from discord.ext import commands
-from discord import Interaction, app_commands
-from discord.ext.commands import Cog, Bot, Context
+from discord.ext.commands import Cog, Context
+from typing import TYPE_CHECKING
 
-from utils.check import check, check_list
+from lib.check import white_list, IdsList
+from lib.render_tools import render
 
 
-class NameCog(Cog):
-    def __init__(self, bot: Bot):
+if TYPE_CHECKING:
+    from main import MyBot
+
+
+class AdminCommandsCog(Cog):
+    def __init__(self, bot: MyBot):
         self.bot = bot
+        self.windows = bot.data.windows
+        self.windows_context = bot.data.windows_context
 
     @commands.command()
-    @check()
-    async def text(self, ctx: Context):
-        ...
+    @white_list()
+    async def table(self, ctx: Context):
+        await ctx.send(**render(self.windows.admin_table(data = self.windows_context())))
 
 
-    @app_commands.command()
-    async def slash(self, interaction: Interaction):
-        ...
-
-async def setup(bot: Bot):
-    await bot.add_cog(NameCog(bot))
+async def setup(bot: MyBot):
+    await bot.add_cog(AdminCommandsCog(bot))

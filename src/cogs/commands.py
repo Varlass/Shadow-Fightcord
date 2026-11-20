@@ -1,20 +1,25 @@
-from discord.ext import commands
-from discord import Interaction, app_commands
-from discord.ext.commands import Cog, Bot, Context
+from discord.ext.commands import hybrid_command
+from discord.ext.commands import Cog, Context
+from typing import TYPE_CHECKING
 
-from cods.window_manager.window_create import window_create
+from lib.render_tools import render
 
 
-class NameCog(Cog):
-    def __init__(self, bot: Bot):
+if TYPE_CHECKING:
+    from main import MyBot
+
+
+class CommandsCog(Cog):
+    def __init__(self, bot: MyBot):
         self.bot = bot
+        self.windows = bot.data.windows
+        self.windows_context = bot.data.windows_context
 
-    @commands.command()
-    @app_commands.command()
-    async def act(self, context: Context|Interaction):
-        message = await window_create(self, context, "MAIN")
-        await context.channel.send(**message)
+    @hybrid_command
+    async def main(self, ctx: Context):
+        window_context = self.windows_context(user = ctx.author, message = ctx.message)
+        await ctx.send(**render(self.windows.main(data = window_context)))
 
 
-async def setup(bot: Bot):
-    await bot.add_cog(NameCog(bot))
+async def setup(bot: MyBot) -> None:
+    await bot.add_cog(CommandsCog(bot))

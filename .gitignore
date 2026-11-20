@@ -1,6 +1,7 @@
 data/*
 !data/manager/
-!data/default_data/
+!data/defaults/
+!data/binaries/
 
 .env
 __pycache__/
