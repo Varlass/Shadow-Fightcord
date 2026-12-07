@@ -2,7 +2,7 @@ from json import load as json_load, dump as json_dump
 from .vendor.yaml import safe_load, safe_dump
 from tomllib import load as toml_load
 from .vendor.tomli_w import dump as toml_dump
-from .vendor.msgpack import unpack, pack
+from .vendor.msgpack import unpackb, pack
 
 from pathlib import Path
 from tempfile import NamedTemporaryFile
@@ -76,7 +76,12 @@ class MsgpackFormat:
 
     @staticmethod
     def read(file: IO[Any]) -> Any:
-        return unpack(file, raw = False)
+        data = file.read()
+
+        if not data:
+            return {}
+
+        return unpackb(file, raw = False)
 
     @staticmethod
     def write(file: IO[Any], data: Any) -> None:
@@ -160,7 +165,7 @@ class FileManager:
         Unsupported combinations raise TypeError.
         """
 
-        if self.file.exists():
+        if self.file.exists() or self.file.stat().st_size == 0:
             data = _merge(self.read(), data)
 
         self.write(data)

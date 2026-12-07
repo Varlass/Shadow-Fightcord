@@ -9,11 +9,7 @@ from .loader import *
 from .dumper import *
 
 __version__ = '6.0.3'
-try:
-    from .cyaml import *
-    __with_libyaml__ = True
-except ImportError:
-    __with_libyaml__ = False
+__with_libyaml__ = False
 
 import io
 

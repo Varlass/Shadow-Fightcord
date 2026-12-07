@@ -4,37 +4,13 @@ import struct
 import sys
 from datetime import datetime as _DateTime
 
-if hasattr(sys, "pypy_version_info"):
-    from __pypy__ import newlist_hint
-    from __pypy__.builders import BytesBuilder
 
-    _USING_STRINGBUILDER = True
+from io import BytesIO
 
-    class BytesIO:
-        def __init__(self, s=b""):
-            if s:
-                self.builder = BytesBuilder(len(s))
-                self.builder.append(s)
-            else:
-                self.builder = BytesBuilder()
+_USING_STRINGBUILDER = False
 
-        def write(self, s):
-            if isinstance(s, memoryview):
-                s = s.tobytes()
-            elif isinstance(s, bytearray):
-                s = bytes(s)
-            self.builder.append(s)
-
-        def getvalue(self):
-            return self.builder.build()
-
-else:
-    from io import BytesIO
-
-    _USING_STRINGBUILDER = False
-
-    def newlist_hint(size):
-        return []
+def newlist_hint(size):
+    return []
 
 
 # frozendict is a builtin type added in Python 3.15 (PEP 814).

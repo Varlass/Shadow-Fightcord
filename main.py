@@ -1,5 +1,5 @@
 from discord import Guild, Intents
-from discord.ext.commands import Bot, Context, CommandError, CommandNotFound, CheckFailure, BotMissingPermissions, when_mentioned_or
+from discord.ext.commands import Bot, Context, CommandError, CommandNotFound, BotMissingPermissions, when_mentioned_or
 from pathlib import Path
 from collections.abc import Generator
 from dotenv import load_dotenv
@@ -8,7 +8,7 @@ load_dotenv()
 
 from data.manager import DataManager
 DataManager.init_structure()
-from lib.check import IdsList
+from lib.check import IdsList, IdsListCheckFailure
 
 from src.info_manager import InfoManager
 
@@ -19,7 +19,7 @@ class MyBot(Bot):
 
     def __init__(self, *args, **kwargs):
         super().__init__(*args, **kwargs)
-        self.data = InfoManager()
+        self.info = InfoManager()
 
     async def on_ready(self):
         for guild in self.guilds:
@@ -41,7 +41,7 @@ class MyBot(Bot):
             await ctx.reply("У меня недостаточно прав для выполнения команды.", mention_author = False, delete_after = 10)
             return
 
-        if isinstance(error, (CommandNotFound, CheckFailure)):
+        if isinstance(error, (CommandNotFound, IdsListCheckFailure)):
             return
 
         await ctx.send(f"Unknown error.\n<@{IdsList.members.Developer}>")
@@ -49,7 +49,7 @@ class MyBot(Bot):
 
 
     async def setup_hook(self):
-        for file in get_files(self.COGS_DIR):
+        for file in get_path_files(self.COGS_DIR):
             if file.name.startswith("_") or file.suffix != ".py":
                 continue
 
@@ -61,13 +61,13 @@ class MyBot(Bot):
             except Exception as error:
                 print(f"Failed to load {module_name}: {error}")
 
-def get_files(dirirectory: Path) -> Generator[Path, None, None]:
+def get_path_files(dirirectory: Path) -> Generator[Path, None, None]:
     with scandir(dirirectory) as entries:
         for entry in entries:
             path = Path(entry.path)
 
             if entry.is_dir():
-                yield from get_files(path)
+                yield from get_path_files(path)
 
             elif entry.is_file():
                 yield path
@@ -87,8 +87,8 @@ bot = MyBot(command_prefix = prefix, intents = intents, help_command = None, cas
 
 if __name__ == "__main__":
     try:
-        bot.data.start()
+        bot.info.start()
         bot.run(TOKEN)
 
     finally:
-        bot.data.end()
+        bot.info.end()

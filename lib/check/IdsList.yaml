@@ -1,5 +1,6 @@
 Members:
-  Developer: null
+  Developer: 835501783375020045
+  manki_ch: 1008454209361948755
 
 Roles:
   null
@@ -8,12 +9,13 @@ Channels:
   null
 
 Guilds:
-  null
+  Где_то_в_Бездне: 1285979369033957518
 
 
-White_List:
+Whitelist:
   Members:
     - Developer
+    - manki_ch
   
   Roles:
     -
@@ -22,9 +24,9 @@ White_List:
     -
 
   Guilds:
-    -
+    - Где_то_в_Бездне
 
-Black_List:
+Blacklist:
   Members:
     -
   

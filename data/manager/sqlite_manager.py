@@ -1,3 +1,4 @@
+from __future__ import annotations
 from sqlite3 import connect, Connection, Row, Cursor
 from pathlib import Path
 from dataclasses import dataclass, field
@@ -8,7 +9,7 @@ from typing import Any, TypeAlias
 from .data_manager import DataManager
 
 
-__all__ = ["SQLiteManager", "Connections"]
+__all__ = ["SQLiteManager", "connections"]
 
 
 class SQLiteManager:
@@ -67,10 +68,11 @@ class SQLiteManager:
             raise TypeError(f"argument 'table_name' must be a 'str' or 'None', got {type(table_name).__name__}")
 
         if type(if_not_exists) is not bool:
-            raise TypeError(f"'argument 'if_not_exists' must be a 'bool', got {type(if_not_exists).__name__}")
+            raise TypeError(f"argument 'if_not_exists' must be a 'bool', got {type(if_not_exists).__name__}")
 
         if not all(isinstance(scheme, type) for scheme in schemes.values()):
-            raise TypeError(f"all arguments 'schemes' must be a 'type'")
+            raise TypeError(f"all values in 'schemes' must be types, got: " +
+                            ', '.join(f'{key} = {value!r}' for key, value in schemes.items()))
 
         table_name: str = _quote_identifier(table_name if table_name is not None else self.file_name)
 
@@ -130,7 +132,7 @@ def _connect(file: Path|str, timeout: float, row_factory: bool) -> tuple[str, Co
     if not file_name:
         file_name: str = "sql_file"
 
-    connection = connect(file_path, timeout = timeout)
+    connection = connect(file_path, timeout = timeout, check_same_thread = False)
 
     try:
         connection.execute("PRAGMA foreign_keys = ON")

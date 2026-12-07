@@ -1,113 +1,92 @@
-from dataclasses import dataclass, field, fields, is_dataclass
-from typing import Any, Callable
-from discord import Interaction, File, ButtonStyle, Embed as E, ChannelType
-from discord.ui import View as V, Button as B, Modal as M, Select as S, ChannelSelect, TextInput
+__all__ = ["render"]
+
+from typing import Sequence, Any, Callable
+from copy import deepcopy
+from dataclasses import is_dataclass, fields
+from discord import Embed, Interaction, Poll
+from discord.ui import (View, Button,
+                        Select, UserSelect, RoleSelect, ChannelSelect, MentionableSelect)
+
+from .classes import (MessageScheme,
+                      EmbedScheme, FieldScheme,
+                      ViewScheme, ButtonScheme, SelectScheme,
+                      StringSelectScheme, UserSelectScheme, RoleSelectScheme, ChannelSelectScheme, MentionableSelectScheme,
+                      PollScheme,
+                      MISSING)
 
 
-__all__ = ["render", "Message",
-           "Embed", "Author", "Footer", "Field",
-           "View", "Button", "Select", "SelectType",
-           "Modal"]
+TEMPLATE_CLASSES = (
+    MessageScheme,
+    EmbedScheme, FieldScheme,
+    ViewScheme, ButtonScheme, SelectScheme,
+    PollScheme
+)
+IGNORE_LIST = frozenset({
+    "data",
+    "type",
+    "callback",
+    "interaction_check",
+    "on_timeout",
+    "on_error"
+})
 
 
-@dataclass
-class Field:
-    name: str|None = None
-    value: str|None = None
-    inline: bool|None = None
+def render(message_scheme: MessageScheme, *, activate: bool = True) -> dict:
+    if message_scheme.data is not MISSING and activate:
+        message_scheme = activation(message_scheme, message_scheme.data)
 
-@dataclass
-class Footer:
-    text: str|None = None
-    icon_url: str|None = None
+    result = {
+        "content": message_scheme.content,
+        "tts": message_scheme.tts,
+        "files": message_scheme.files,
+        "stickers": message_scheme.stickers,
+        "attachments": message_scheme.attachments,
+        "delete_after": message_scheme.delete_after,
+        "nonce": message_scheme.nonce,
+        "embeds": embed_factory(message_scheme.embeds)
+        if message_scheme.embeds else None,
+        "view": ViewFactory(message_scheme.view, message_scheme.data)
+        if message_scheme.view is not None else None,
+        "suppress_embeds": message_scheme.suppress_embeds,
+        "silent": message_scheme.silent,
+        "poll": poll_factory(message_scheme.poll)
+        if message_scheme.poll is not None else None
+    }
 
-@dataclass
-class Author:
-    name: str|None = None
-    url: str|None = None
-    icon_url: str|None = None
+    optional = {
+        "allowed_mentions": message_scheme.allowed_mentions,
+        "reference": message_scheme.reference,
+        "mention_author": message_scheme.mention_author,
+        "ephemeral": message_scheme.ephemeral
+    }
 
-@dataclass
-class Embed:
-    title: str|None = None
-    description: str|None = None
-    color: int|None = None
-    fields: list[Field] = field(default_factory = list)
-    footer: Footer|None = None
-    image: str|None = None
-    thumbnail: str|None = None
-    author: Author|None = None
-
-@dataclass
-class Button:
-    callback: Callable
-    style: ButtonStyle = ButtonStyle.secondary
-    label: str = "Button"
-    disabled: bool = False
-    custom_id: str|None = None
-    row: int|None = None
-
-@dataclass
-class Select:
-    callback: Callable
-    select_type: Any
-    placeholder: str = "Select"
-    custom_id: str = "MISSING"
-    row: int|None = None
-
-@dataclass
-class View:
-    timeout: int|None = None
-    buttons: list[Button] = field(default_factory = list)
-    selects: list[Select] = field(default_factory = list)
-
-@dataclass
-class Message:
-    data: Any|None = None
-    content: str|None = None
-    embeds: list[Embed] = field(default_factory = list)
-    view: View|None = None
-    files: list[File] = field(default_factory = list)
-
-
-def render(message_schema: Message) -> dict:
-    result = {}
-
-    message = _activate(message_schema, message_schema.data)
-
-    if message.content:
-        result["content"] = message.content
-
-    if message.embeds:
-        result["embeds"] = [_embed_factory(embed) for embed in message.embeds]
-
-    if message.view:
-        result["view"] = _ViewFactory(message.view, message.data)
-
-    if message.files:
-        result["files"] = message.files
+    result.update({key: value
+                   for key, value in optional.items()
+                   if value is not None})
 
     return result
 
 
-_IGNORE = {"callback", "data", "select_type"}
-def _activate(obj, data) -> Message:
-    if is_dataclass(obj):
-        values = {}
+def activation(message_scheme: MessageScheme, data: Any,
+               ignore_list: Sequence = IGNORE_LIST, template_classes: tuple = TEMPLATE_CLASSES) -> MessageScheme:
+    message_scheme = deepcopy(message_scheme)
+    message_scheme.data = data
 
+    return _activation(message_scheme, data, ignore_list, template_classes)
+
+def _activation(obj: object, data: Any, ignore_list: Sequence, template_classes: tuple):
+    if is_dataclass(obj) and isinstance(obj, template_classes):
         for field in fields(obj):
+            if field.name in ignore_list:
+                continue
+
             value = getattr(obj, field.name)
+            setattr(obj, field.name, _activation(value, data, ignore_list, template_classes))
 
-            if field.name in _IGNORE:
-                values[field.name] = value
+        return obj
 
-            else:
-                values[field.name] = _activate(value, data)
-
-        return type(obj)(**values)
-
-    if isinstance(obj, list):
-        return [_activate(item, data) for item in obj]
+    if isinstance(obj, (list, tuple, set, frozenset)):
+        return [_activation(item, data, ignore_list, template_classes) for item in obj]
 
     if callable(obj):
         return obj(data)
@@ -115,84 +94,182 @@ def _activate(obj, data) -> Message:
     return obj
 
 
-def _embed_factory(embed: Embed) -> E:
-    result = E(title = embed.title, description = embed.description, color = embed.color)
+def embed_factory(embeds_scheme: Sequence[EmbedScheme]|EmbedScheme) -> list[Embed]:
+    result: list[Embed] = []
 
-    if embed.fields:
-        for field in embed.fields:
-            result.add_field(name = field.name,
-                             value = field.value,
-                             inline = field.inline)
+    if isinstance(embeds_scheme, EmbedScheme):
+        embeds_scheme = [embeds_scheme]
 
-    if embed.footer:
-        result.set_footer(text = embed.footer.text,
-                          icon_url = embed.footer.icon_url)
+    for embed_scheme in embeds_scheme:
+        embed = Embed(
+            color = embed_scheme.color,
+            title = embed_scheme.title,
+            type = embed_scheme.type,
+            url = embed_scheme.url,
+            description = embed_scheme.description,
+            timestamp = embed_scheme.timestamp
+        )
 
-    if embed.image:
-        result.set_image(url = embed.image)
+        if (embed_scheme.footer_text is not None or
+            embed_scheme.footer_icon_url is not None):
+            embed.set_footer(
+                text = embed_scheme.footer_text,
+                icon_url = embed_scheme.footer_icon_url
+            )
 
-    if embed.thumbnail:
-        result.set_thumbnail(url = embed.thumbnail)
+        if (embed_scheme.author_name is not None or
+            embed_scheme.author_url is not None or
+            embed_scheme.author_icon_url is not None):
+            embed.set_author(
+                name = embed_scheme.author_name,
+                url = embed_scheme.author_url,
+                icon_url = embed_scheme.author_icon_url
+            )
 
-    if embed.author:
-        result.set_author(name = embed.author.name,
-                          url = embed.author.url,
-                          icon_url = embed.author.icon_url)
+        for field in embed_scheme.fields:
+            embed.add_field(
+                name = field.name,
+                value = field.value,
+                inline = field.inline
+            )
+
+        result.append(embed)
 
     return result
 
 
-class _ViewFactory(V):
-    def __init__(self, view: View, data: Any):
+class ButtonFactory(Button):
+    def __init__(self, button: ButtonScheme, data: Any):
+        super().__init__(style = button.style,
+                         label = button.label,
+                         disabled = button.disabled,
+                         custom_id = button.custom_id,
+                         url = button.url,
+                         emoji = button.emoji,
+                         row = button.row,
+                         sku_id = button.sku_id,
+                         id = button.id)
+        self.button = button
+
+        if data is not MISSING:
+            self.data = data
+
+    async def callback(self, interaction: Interaction):
+        return await self.button.callback(self, interaction)
+
+class SelectFactory:
+    async def callback(self, interaction: Interaction):
+        return await self._callback(self, interaction)
+
+class StringSelectFactory(SelectFactory, Select):
+    def __init__(self, select: dict, callback: Callable, data: Any):
+        super().__init__(**select)
+        self._callback = callback
+        self.data = data
+
+class UserSelectFactory(SelectFactory, UserSelect,):
+    def __init__(self, select: dict, callback: Callable, data: Any):
+        super().__init__(**select)
+        self._callback = callback
+        self.data = data
+
+class RoleSelectFactory(SelectFactory, RoleSelect):
+    def __init__(self, select: dict, callback: Callable, data: Any):
+        super().__init__(**select)
+        self._callback = callback
+        self.data = data
+
+class ChannelSelectFactory(SelectFactory, ChannelSelect):
+    def __init__(self, select: dict, callback: Callable, data: Any):
+        super().__init__(**select)
+        self._callback = callback
+        self.data = data
+
+class MentionableSelectFactory(SelectFactory, MentionableSelect):
+    def __init__(self, select: dict, callback: Callable, data: Any):
+        super().__init__(**select)
+        self._callback = callback
+        self.data = data
+
+def add_select(select: SelectScheme, data: Any) -> SelectFactory:
+    select_map = {
+        StringSelectScheme: StringSelectFactory,
+        UserSelectScheme: UserSelectFactory,
+        RoleSelectScheme: RoleSelectFactory,
+        ChannelSelectScheme: ChannelSelectFactory,
+        MentionableSelectScheme: MentionableSelectFactory
+    }
+
+    for select_type, select_class in select_map.items():
+        if isinstance(select, select_type):
+            kwargs = {
+                "placeholder": select.placeholder,
+                "min_values": select.min_values,
+                "max_values": select.max_values,
+                "disabled": select.disabled,
+                "row": select.row,
+                "id": select.id
+            }
+
+            if select.custom_id is not None:
+                kwargs["custom_id"] = select.custom_id
+
+            options = getattr(select, "options", None)
+            if options is not None:
+                kwargs["options"] = options
+
+            default_values = getattr(select, "default_values", None)
+            if default_values is not None:
+                kwargs["default_values"] = default_values
+
+            channel_types = getattr(select, "channel_types", None)
+            if channel_types is not None:
+                kwargs["channel_types"] = channel_types
+
+            return select_class(kwargs, select.callback, kwargs)
+
+    raise TypeError(f"unsupported select type: {select.__class__.__name__}")
+
+class ViewFactory(View):
+    def __init__(self, view: ViewScheme, data: Any):
         super().__init__(timeout = view.timeout)
+        if view.interaction_check is not None:
+            async def interaction_check(interaction: Interaction):
+                return await view.interaction_check(self, interaction)
+
+            self.interaction_check = interaction_check
+
+        if view.on_timeout is not None:
+            async def on_timeout():
+                return await view.on_timeout(self)
+
+            self.on_timeout = on_timeout
+
+        if view.on_error is not None:
+            async def on_error(interaction: Interaction, error, item):
+                return await view.on_error(self, interaction, error, item)
+
+            self.on_error = on_error
 
         for button in view.buttons:
-            self.add_item(_ButtonFactory(button, data))
+            self.add_item(ButtonFactory(button, data))
 
         for select in view.selects:
-            self.add_item(select.select_type[0](select, data))
-
-class _ButtonFactory(B):
-    def __init__(self, button: Button, data: Any):
-        super().__init__(style = button.style, label = button.label, disabled = button.disabled, custom_id = button.custom_id, row = button.row)
-        self.button = button
-        self.data = data
-
-    async def callback(self, interaction: Interaction):
-        await self.button.callback(self, interaction)
-
-class _ChannelSelectFactory(ChannelSelect):
-    def __init__(self, select: Select, data: Any):
-        super().__init__(custom_id = select.custom_id, channel_types = select.select_type[1], placeholder = select.placeholder, row = select.row)
-        self.select = select
-        self.data = data
-
-    async def callback(self, interaction: Interaction):
-        await self.select.callback(self, interaction)
-
-class _SelectFactory(S):
-    def __init__(self, select: Select, data: Any):
-        super().__init__(custom_id = select.custom_id, placeholder = select.placeholder, options = select.select_type[1], row = select.row)
-        self.select = select
-        self.data = data
-
-    async def callback(self, interaction: Interaction):
-        await self.select.callback(self, interaction)
+            self.add_item(add_select(select, data))
 
 
-class SelectType:
-    channel = (_ChannelSelectFactory, None)
-    text_channel = (_ChannelSelectFactory, [ChannelType.text])
-    option = lambda options: (_SelectFactory, options)
+def poll_factory(poll_scheme: PollScheme) -> Poll:
+    poll = Poll(
+        question = poll_scheme.question,
+        duration = poll_scheme.duration,
+        multiple = poll_scheme.multiple,
+        layout_type = poll_scheme.layout_type
+    )
 
+    for answer in poll_scheme.answers:
+        poll.add_answer(
+            text = answer.text,
+            emoji = answer.emoji
+        )
 
-class Modal(M): # доработать идею
-    def __init__(self, items: list[TextInput], func: Callable, data: Any):
-        self.func = func
-        self.data = data
-
-        for item in items:
-            self.add_item(item)
-
-    async def on_submit(self, interaction: Interaction):
-        await self.func(interaction, self.data)
+    return poll

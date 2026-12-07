@@ -106,7 +106,7 @@ class DataManager:
         default_dir = cls.safe_get_default_dir()
         data_dir = cls.safe_get_dir()
 
-        if (data_dir == default_dir or data_dir in default_dir.parents or default_dir in data_dir.parents):
+        if (data_dir == default_dir or default_dir in data_dir.parents):
             raise ValueError("source and destination directories overlap")
 
         for item in default_dir.rglob("*"):
