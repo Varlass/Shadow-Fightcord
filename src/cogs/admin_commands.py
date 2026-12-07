@@ -1,8 +1,8 @@
 from discord.ext.commands import hybrid_command, Cog, Context
 from typing import TYPE_CHECKING
 
+from src.cogs.render import render_message
 from lib.check import white_list, IdsList
-from lib.render_tools import render
 
 
 if TYPE_CHECKING:
@@ -12,14 +12,13 @@ if TYPE_CHECKING:
 class AdminCommandsCog(Cog):
     def __init__(self, bot: MyBot):
         self.bot = bot
+        self.windows = bot.windows
         self.info = bot.info
-        self.windows = bot.info.windows
-        self.windows_context = bot.info.windows_context
 
     @hybrid_command()
     @white_list()
     async def ping(self, ctx: Context):
-        await ctx.send(f"Pong!\n`{round(ctx.bot.latency * 1000)} мс`")
+        await render_message(self, ctx, self.windows.ping)
 
 
 async def setup(bot: MyBot):

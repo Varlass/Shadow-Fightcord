@@ -10,6 +10,7 @@ from data.manager import DataManager
 DataManager.init_structure()
 from lib.check import IdsList, IdsListCheckFailure
 
+from src.cogs.message_templates import *
 from src.info_manager import InfoManager
 
 
@@ -19,6 +20,7 @@ class MyBot(Bot):
 
     def __init__(self, *args, **kwargs):
         super().__init__(*args, **kwargs)
+        self.windows = SchemesMap
         self.info = InfoManager()
 
     async def on_ready(self):
